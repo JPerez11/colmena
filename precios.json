@@ -1,0 +1,13 @@
+{
+  "_nota": "USD por millón de tokens (tarifas API de Anthropic, nov 2026). Si usas Claude Code con suscripción, el costo es un ESTIMADO equivalente, no lo que pagas. cache_write = escritura de caché 5 min (1h cuesta el doble de input).",
+  "modelos": {
+    "claude-fable-5-2":  { "input": 8,    "output": 40,  "cache_read": 0.20 },
+    "claude-opus-5-5":   { "input": 4,    "output": 20,  "cache_read": 0.20 },
+    "claude-opus-5":     { "input": 5,    "output": 25,  "cache_read": 0.50 },
+    "claude-sonnet-5-5": { "input": 2,    "output": 10,  "cache_read": 0.10 },
+    "claude-sonnet-5":   { "input": 2,    "output": 10,  "cache_read": 0.20 },
+    "claude-haiku-5-5":  { "input": 0.10, "output": 0.50,"cache_read": 0.01 },
+    "claude-haiku-4-5":  { "input": 1,    "output": 5,   "cache_read": 0.10 }
+  },
+  "por_defecto": { "input": 4, "output": 20, "cache_read": 0.20 }
+}

@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colmena · Oficina 3D</title>
+<style>
+  :root {
+    --bg: #0b0d13; --panel: #151821; --linea: #232838; --texto: #e6e8ee; --tenue: #8a90a2;
+    --activo: #4ade80; --atencion: #f59e0b; --trabado: #ef4444; --acento: #facc15;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--texto); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden; }
+  header { position: fixed; inset: 0 0 auto 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 12px 16px; background: rgba(11, 13, 19, .85); backdrop-filter: blur(6px); border-bottom: 1px solid var(--linea); }
+  h1 { margin: 0; font-size: 18px; }
+  h1 small { color: var(--tenue); font-weight: 400; margin-left: 8px; }
+  .grupo { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .chip, button { background: var(--panel); border: 1px solid var(--linea); border-radius: 8px; padding: 6px 10px; color: var(--tenue); font: inherit; text-decoration: none; }
+  .chip b { color: var(--texto); font-variant-numeric: tabular-nums; }
+  button { color: var(--texto); cursor: pointer; }
+  a.chip.actual { color: var(--acento); border-color: var(--acento); }
+  .conexion { font-size: 12px; } .conexion.ok { color: var(--activo); } .conexion.mal { color: var(--trabado); }
+  #escena { position: fixed; inset: 0; }
+  #escena canvas { display: block; }
+  #etiquetas { position: fixed; inset: 0; pointer-events: none; }
+
+  /* Etiquetas 3D (CSS2D) */
+  .tarjeta { background: rgba(13,15,22,.9); color: var(--texto); border-radius: 6px; padding: 3px 8px 3px 6px; font-size: 11px; white-space: nowrap; display: flex; flex-direction: column; gap: 1px; }
+  .tarjeta .l1 { font-weight: 600; display: flex; align-items: center; gap: 5px; }
+  .tarjeta .l2 { color: var(--tenue); max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+  .tarjeta .punto { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .tarjeta.sel { background: rgba(250,204,21,.95); color: #111; }
+  .tarjeta.sel .l2 { color: #333; }
+  .lejos .l2 { display: none; }
+  .burbuja { display: inline-grid; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; display: grid; place-items: center; font: 700 12px/1 ui-monospace, monospace; background: #fff; color: #1b1d24; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
+  .burbuja.atencion { background: var(--atencion); color: #1b1205; animation: saltar .6s infinite alternate; }
+  .burbuja.trabado { background: var(--trabado); color: #fff; animation: saltar .5s infinite alternate; }
+  .burbuja.coordinando { background: #a78bfa; color: #160b2e; }
+  @keyframes saltar { to { transform: translateY(-4px); } }
+  .rotulo { background: rgba(11,13,19,.85); color: var(--texto); font: 600 13px system-ui, sans-serif; padding: 4px 10px; border-radius: 6px; white-space: nowrap; }
+
+  #detalle { position: fixed; right: 16px; bottom: 16px; z-index: 6; width: min(340px, calc(100vw - 32px)); background: var(--panel); border: 1px solid var(--linea); border-radius: 12px; padding: 14px 16px; box-shadow: 0 10px 30px rgba(0,0,0,.4); display: none; }
+  #detalle h2 { margin: 0 0 2px; font-size: 16px; display: flex; justify-content: space-between; align-items: center; }
+  #detalle .sub { color: var(--tenue); font-size: 12px; margin-bottom: 10px; }
+  #detalle dl { margin: 0; display: grid; grid-template-columns: 80px 1fr; gap: 6px 10px; font-size: 13px; }
+  #detalle dt { color: var(--tenue); }
+  #detalle dd { margin: 0; overflow-wrap: anywhere; }
+  .barra { height: 6px; background: #1f2433; border-radius: 3px; overflow: hidden; margin-top: 4px; }
+  .barra i { display: block; height: 100%; }
+  #cerrar { background: none; border: 0; color: var(--tenue); font-size: 18px; padding: 0 4px; }
+  .ayuda { position: fixed; left: 16px; bottom: 16px; z-index: 5; color: var(--tenue); font-size: 12px; background: rgba(11,13,19,.7); padding: 6px 10px; border-radius: 8px; }
+  .aviso { position: fixed; inset: 0; display: none; place-items: center; text-align: center; color: var(--tenue); padding: 16px; z-index: 4; pointer-events: none; }
+  .aviso a { color: var(--acento); pointer-events: auto; }
+  @media (max-width: 640px) { .ayuda { display: none; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header>
+  <h1>🐝 Colmena <small>oficina 3D</small></h1>
+  <div class="grupo">
+    <a class="chip" href="/">Tabla</a><a class="chip" href="/oficina">Oficina 2D</a><a class="chip actual" href="/oficina3d">Oficina 3D</a>
+    <span class="chip">Activos <b id="activos">0</b></span>
+    <span class="chip">Atención <b id="atencion">0</b></span>
+    <span class="chip">Gasto <b id="total">$0.00</b></span>
+    <button id="ajustar">Ajustar vista</button>
+    <span id="conexion" class="conexion mal">● desconectado</span>
+  </div>
+</header>
+<div id="escena"></div>
+<div id="etiquetas"></div>
+<div class="aviso" id="vacio"><div>La oficina está vacía.<br>Abre una sesión de Claude Code, o mira el <a href="/oficina3d?demo=1">modo demo</a>.</div></div>
+<div class="aviso" id="error-carga"><div>No se pudo cargar Three.js (se descarga de unpkg.com).<br>Revisa tu conexión a internet. La <a href="/oficina">oficina 2D</a> funciona sin internet.</div></div>
+<aside id="detalle" aria-live="polite"></aside>
+<div class="ayuda">Arrastrar: girar · Clic derecho: mover · Rueda: zoom · Clic en un muñeco: detalle</div>
+
+<script>
+  // Si el módulo no arranca en 6 s (sin internet), mostramos un aviso.
+  window.__colmena3d = false;
+  setTimeout(() => { if (!window.__colmena3d) document.getElementById('error-carga').style.display = 'grid'; }, 6000);
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { iniciarFuente, estadoVisual, agruparPorSala, esc, hash, pick, k, dinero, tiempo, modeloCorto, COLOR_ESTADO } from '/js/datos.js';
+
+window.__colmena3d = true;
+const $ = id => document.getElementById(id);
+
+// ======================= Paletas (voxel) =======================
+const PISOS = ['#8a5a3b', '#4b4f7a', '#3f5c5a', '#c9c3b6', '#a0704a'];
+const PAREDES = ['#b8473a', '#3f4a6b', '#5b4a7a', '#2f6b5e', '#8a6a3a', '#6b3f4a'];
+const PELO = ['#2b1d14', '#5a3a22', '#c8a26b', '#1c1c24', '#8b2f2f', '#e8e0d0', '#3b2a4a'];
+const PIEL = ['#f1c9a5', '#d9a47a', '#a8724c', '#7a4e30', '#ffdcbc'];
+const CAMISA = ['#e85d5d', '#4f8fe8', '#5fc48a', '#f0b84a', '#a26ee8', '#e88ac0', '#47c1c9', '#f07d3a'];
+const SILLA = ['#d9463b', '#2f3a5a', '#3b8a5a', '#e0b13a', '#4a6ad9'];
+const CAJONES = ['#e0b13a', '#c4413a', '#2f6b8a', '#2f5a3a'];
+
+// ======================= Escena =======================
+const contenedor = $('escena');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+contenedor.appendChild(renderer.domElement);
+
+const etiquetas = new CSS2DRenderer({ element: $('etiquetas') });
+etiquetas.setSize(innerWidth, innerHeight);
+
+const escena = new THREE.Scene();
+escena.background = new THREE.Color('#0b0d13');
+
+const FRUSTUM = 40;
+const camara = new THREE.OrthographicCamera(-1, 1, 1, -1, -500, 500);
+function ajustarFrustum() {
+  const asp = innerWidth / innerHeight;
+  camara.left = -FRUSTUM * asp / 2; camara.right = FRUSTUM * asp / 2;
+  camara.top = FRUSTUM / 2; camara.bottom = -FRUSTUM / 2;
+  camara.updateProjectionMatrix();
+}
+ajustarFrustum();
+camara.position.set(60, 60, 60);
+
+const controles = new OrbitControls(camara, renderer.domElement);
+controles.enableDamping = true;
+controles.minPolarAngle = 0.25; controles.maxPolarAngle = 1.25;
+controles.minZoom = 0.3; controles.maxZoom = 6;
+controles.addEventListener('start', () => { vistaManual = true; });
+
+escena.add(new THREE.HemisphereLight('#c9d8ff', '#3a2a22', 1.1));
+const sol = new THREE.DirectionalLight('#fff1dc', 1.6);
+sol.castShadow = true;
+sol.shadow.mapSize.set(2048, 2048);
+sol.shadow.bias = -0.0005;
+escena.add(sol, sol.target);
+
+// Suelo infinito oscuro con cuadrícula sutil
+const grilla = new THREE.GridHelper(400, 200, '#1a1e2a', '#141824');
+grilla.position.y = -0.31;
+escena.add(grilla);
+
+// ======================= Utilidades de construcción =======================
+const geoCaja = new THREE.BoxGeometry(1, 1, 1);
+const cacheMat = new Map();
+function mat(color, extra = {}) {
+  const clave = color + JSON.stringify(extra);
+  if (!cacheMat.has(clave)) cacheMat.set(clave, new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...extra }));
+  return cacheMat.get(clave);
+}
+function caja(w, h, d, color, x, y, z, padre, { sombra = true, extra } = {}) {
+  const m = new THREE.Mesh(geoCaja, extra ? new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...extra }) : mat(color));
+  m.scale.set(w, h, d); m.position.set(x, y + h / 2, z);
+  m.castShadow = sombra; m.receiveShadow = true;
+  padre.add(m);
+  return m;
+}
+function etiqueta(html, clase, padre, x, y, z) {
+  const el = document.createElement('div');
+  el.className = clase; el.innerHTML = html;
+  const obj = new CSS2DObject(el);
+  obj.position.set(x, y, z);
+  padre.add(obj);
+  return obj;
+}
+
+// ======================= Maquetación =======================
+const CELDA = 4.4, MARGEN = 1.6, ALTO_PARED = 3.2, SEP = 3;
+let mundo = new THREE.Group(); escena.add(mundo);
+let puestos = new Map();       // id -> { grupo, piezas, ag }
+let firma = '';
+let datos = { agentes: [], total: 0 };
+let limites = { w: 1, d: 1 };
+let vistaManual = false;
+let seleccionado = null;
+let paquetes = [];             // cubitos que viajan por las líneas de delegación
+
+function reconstruir() {
+  // Limpia etiquetas DOM y geometrías de la escena anterior
+  mundo.traverse(o => { if (o.isCSS2DObject) o.element.remove(); });
+  escena.remove(mundo);
+  mundo = new THREE.Group(); escena.add(mundo);
+  puestos = new Map(); paquetes = [];
+
+  const salas = agruparPorSala(datos.agentes);
+  const nombres = [...salas.keys()];
+  const porFila = innerWidth < 700 ? 1 : Math.max(1, Math.ceil(Math.sqrt(nombres.length)));
+  let x = 0, z = 0, profFila = 0, maxW = 0, col = 0;
+  for (const nombre of nombres) {
+    const ags = salas.get(nombre);
+    const cols = Math.min(4, Math.max(2, Math.ceil(Math.sqrt(ags.length * 1.6))));
+    const filas = Math.max(1, Math.ceil(ags.length / cols));
+    const w = MARGEN * 2 + cols * CELDA, d = MARGEN * 2 + filas * CELDA + 1;
+    if (col >= porFila) { col = 0; x = 0; z += profFila + SEP; profFila = 0; }
+    construirSala(nombre, ags, x, z, w, d, cols);
+    x += w + SEP; col++; profFila = Math.max(profFila, d); maxW = Math.max(maxW, x - SEP);
+  }
+  limites = { w: maxW, d: z + profFila };
+  mundo.position.set(-limites.w / 2, 0, -limites.d / 2);
+
+  // Sombra del sol cubriendo todo el mundo
+  const r = Math.max(limites.w, limites.d) * 0.75 + 6;
+  Object.assign(sol.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 300 });
+  sol.shadow.camera.updateProjectionMatrix();
+  sol.position.set(r * 0.6, 60, r * 0.9); sol.target.position.set(0, 0, 0);
+
+  construirDelegaciones();
+  if (!vistaManual) ajustarVista();
+}
+
+function construirSala(nombre, ags, x, z, w, d, cols) {
+  const sala = new THREE.Group(); sala.position.set(x, 0, z); mundo.add(sala);
+  const piso = pick(PISOS, nombre), pared = pick(PAREDES, nombre + 'p');
+  caja(w, 0.3, d, piso, w / 2, -0.3, d / 2, sala, { sombra: false });
+  // Tablas del piso (líneas sutiles)
+  for (let i = 1; i < d / 1.2; i++) caja(w, 0.01, 0.04, '#000000', w / 2, 0.001, i * 1.2, sala, { sombra: false, extra: { transparent: true, opacity: 0.12 } });
+  // Paredes: fondo (z=0) e izquierda (x=0)
+  caja(w, ALTO_PARED, 0.3, pared, w / 2, 0, 0.15, sala);
+  caja(0.3, ALTO_PARED, d, pared, 0.15, 0, d / 2, sala);
+  caja(w, 0.25, 0.32, '#000000', w / 2, 0, 0.16, sala, { extra: { transparent: true, opacity: 0.25 } }); // zócalo
+  // Ventanas nocturnas con marco
+  const nVent = Math.max(1, Math.floor((w - 2) / 5));
+  for (let i = 0; i < nVent; i++) {
+    const vx = 1.5 + (i + 0.5) * ((w - 3) / nVent);
+    caja(3.2, 1.8, 0.1, '#e8e2d4', vx, 0.9, 0.32, sala, { sombra: false });
+    caja(2.9, 1.5, 0.12, '#121a33', vx, 1.05, 0.33, sala, { sombra: false, extra: { emissive: '#0d1430', emissiveIntensity: 1 } });
+    caja(0.08, 1.5, 0.14, '#e8e2d4', vx, 1.05, 0.34, sala, { sombra: false });
+    for (let s = 0; s < 5; s++) {
+      const hs = hash(nombre + i + 's' + s);
+      caja(0.06, 0.06, 0.02, '#fff6c8', vx - 1.3 + (hs % 260) / 100, 1.15 + ((hs >>> 9) % 120) / 100, 0.4, sala, { sombra: false, extra: { emissive: '#fff6c8', emissiveIntensity: 1 } });
+    }
+  }
+  // Planta en la esquina
+  caja(0.7, 0.6, 0.7, '#b4643c', w - 1, 0, d - 1, sala);
+  caja(0.5, 0.9, 0.5, '#3f8a4a', w - 1, 0.6, d - 1, sala);
+  caja(0.3, 0.5, 0.3, '#4fa55a', w - 0.85, 1.3, d - 1.1, sala);
+  // Lámpara de techo (luz cálida por sala)
+  const luz = new THREE.PointLight('#ffd9a0', 6, Math.max(w, d) * 1.2, 1.6);
+  luz.position.set(w / 2, 6, d / 2); sala.add(luz);
+  // Rótulo
+  etiqueta(`${esc(nombre)} · ${ags.length}`, 'rotulo', sala, 1.5, ALTO_PARED + 0.8, 0.3);
+
+  ags.forEach((a, i) => {
+    const px = MARGEN + (i % cols) * CELDA + CELDA / 2;
+    const pz = MARGEN + 1 + Math.floor(i / cols) * CELDA + CELDA / 2;
+    construirPuesto(a, sala, px, pz);
+  });
+}
+
+function pantallaCanvas() {
+  const c = document.createElement('canvas'); c.width = 32; c.height = 20;
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.colorSpace = THREE.SRGBColorSpace;
+  return { c, ctx: c.getContext('2d'), tex };
+}
+
+function construirPuesto(a, sala, px, pz) {
+  const g = new THREE.Group(); g.position.set(px, 0, pz); sala.add(g);
+  g.userData.id = a.id;
+  const s = hash(a.id);
+  // Escritorio (frente hacia +z)
+  caja(3.2, 0.18, 1.5, '#e6d7b8', 0, 1.3, -0.6, g);
+  for (const [lx, lz] of [[-1.5, -1.25], [1.5, -1.25], [-1.5, 0.05], [1.5, 0.05]]) caja(0.12, 1.3, 0.12, '#2a2a33', lx, 0, lz, g);
+  caja(0.9, 1.2, 1.3, pick(CAJONES, a.id), 1.0, 0.05, -0.6, g);
+  // Objetos: taza y planta o libreta
+  caja(0.22, 0.28, 0.22, '#f5f5f5', -1.2, 1.48, -0.3, g);
+  if (s % 3 === 0) { caja(0.3, 0.25, 0.3, '#b4643c', 1.25, 1.48, -1.05, g); caja(0.35, 0.4, 0.35, '#3f8a4a', 1.25, 1.73, -1.05, g); }
+  else caja(0.6, 0.06, 0.4, '#f0d36a', 1.0, 1.48, -0.25, g);
+  // Monitor con pantalla dinámica
+  caja(0.2, 0.35, 0.2, '#1b1d24', 0, 1.48, -0.95, g);
+  caja(1.7, 1.05, 0.12, '#1b1d24', 0, 1.8, -1.0, g);
+  const pantalla = pantallaCanvas();
+  const plano = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.88), new THREE.MeshStandardMaterial({ map: pantalla.tex, emissive: '#ffffff', emissiveMap: pantalla.tex, emissiveIntensity: 1.1 }));
+  plano.position.set(0, 2.325, -0.935); g.add(plano);
+  const brillo = new THREE.PointLight('#4ade80', 1.2, 3, 2); brillo.position.set(0, 2.2, -0.5); g.add(brillo);
+  // Silla
+  const silla = new THREE.Group(); g.add(silla);
+  const cs = pick(SILLA, a.id + 's');
+  caja(0.12, 0.7, 0.12, '#2a2a33', 0, 0, 0, silla);
+  caja(1.2, 0.18, 1.1, cs, 0, 0.7, 0, silla);
+  caja(1.2, 1.1, 0.16, cs, 0, 0.88, 0.5, silla);
+  silla.position.set(0, 0, 0.9);
+  // Muñeco voxel (de espaldas a la cámara, mirando al monitor)
+  const p = new THREE.Group(); g.add(p);
+  const camisa = pick(CAMISA, a.id + 'c'), piel = pick(PIEL, a.id + 'k'), pelo = pick(PELO, a.id + 'h');
+  caja(0.9, 0.45, 0.9, '#3a3f55', 0, 0.88, 0.75, p);          // piernas (sentado)
+  caja(0.95, 1.0, 0.55, camisa, 0, 1.0, 0.85, p);             // torso
+  const cabeza = caja(0.8, 0.8, 0.8, piel, 0, 2.0, 0.85, p);
+  caja(0.84, 0.45, 0.84, pelo, 0, 2.42, 0.86, p);             // pelo arriba
+  caja(0.84, 0.6, 0.2, pelo, 0, 2.05, 1.2, p);                // pelo nuca
+  if (a.padre) caja(0.86, 0.15, 0.86, '#facc15', 0, 2.8, 0.85, p), caja(0.86, 0.08, 0.4, '#facc15', 0, 2.78, 0.3, p); // gorrita
+  const brazoI = new THREE.Group(), brazoD = new THREE.Group();
+  brazoI.position.set(-0.6, 1.85, 0.85); brazoD.position.set(0.6, 1.85, 0.85);
+  caja(0.28, 0.28, 0.9, camisa, 0, -0.3, -0.35, brazoI); caja(0.26, 0.26, 0.22, piel, 0, -0.29, -0.86, brazoI);
+  caja(0.28, 0.28, 0.9, camisa, 0, -0.3, -0.35, brazoD); caja(0.26, 0.26, 0.22, piel, 0, -0.29, -0.86, brazoD);
+  p.add(brazoI, brazoD);
+
+  // Etiquetas
+  const tarjeta = etiqueta('', 'tarjeta', g, 0, 3.5, -1.0);
+  const burbuja = etiqueta('', '', g, 0.9, 3.2, 0.85);
+  tarjeta.element.style.pointerEvents = 'auto'; tarjeta.element.style.cursor = 'pointer';
+  tarjeta.element.addEventListener('click', () => seleccionar(a.id));
+
+  const piezas = { pantalla, brillo, silla, persona: p, cabeza, brazoI, brazoD, tarjeta, burbuja, semilla: s, ultimaPantalla: 0 };
+  puestos.set(a.id, { grupo: g, piezas, a });
+  actualizarPuesto(a);
+}
+
+function construirDelegaciones() {
+  for (const { grupo, a } of puestos.values()) {
+    const padre = a.padre && puestos.get(a.padre);
+    if (!padre) continue;
+    const ini = new THREE.Vector3(), fin = new THREE.Vector3();
+    padre.grupo.getWorldPosition(ini); grupo.getWorldPosition(fin);
+    ini.y = fin.y = 2.6;
+    const medio = ini.clone().lerp(fin, 0.5); medio.y += 3.5;
+    const curva = new THREE.QuadraticBezierCurve3(ini, medio, fin);
+    const linea = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curva.getPoints(40)), new THREE.LineDashedMaterial({ color: '#a78bfa', dashSize: 0.35, gapSize: 0.25, transparent: true, opacity: 0.8 }));
+    linea.computeLineDistances();
+    escena.add(linea); linea.userData.temporal = true;
+    const cubo = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), new THREE.MeshBasicMaterial({ color: '#d8ccff' }));
+    escena.add(cubo); cubo.userData.temporal = true;
+    paquetes.push({ curva, cubo, linea, hijo: a.id, fase: (hash(a.id) % 100) / 100 });
+  }
+}
+function limpiarDelegaciones() {
+  for (const p of paquetes) { escena.remove(p.cubo, p.linea); p.linea.geometry.dispose(); }
+}
+
+// ======================= Estado por agente =======================
+function actualizarPuesto(a) {
+  const pu = puestos.get(a.id); if (!pu) return;
+  pu.a = a;
+  const ev = estadoVisual(a), x = pu.piezas;
+  const ausente = ev === 'terminado' || ev === 'cerrado';
+  x.persona.visible = !ausente;
+  x.silla.position.set(ausente ? 0.5 : 0, 0, ausente ? 1.6 : 0.9);
+  x.silla.rotation.y = ausente ? 0.5 : 0;
+  x.brillo.color.set(ausente ? '#000000' : COLOR_ESTADO[ev]);
+  x.brillo.intensity = ausente ? 0 : 1.2;
+  // Tarjeta
+  const sel = seleccionado === a.id;
+  x.tarjeta.element.className = 'tarjeta' + (sel ? ' sel' : '') + (controles.object.zoom < 1.4 ? ' lejos' : '');
+  const modelo = !a.padre && a.modelo ? ' · ' + esc(modeloCorto(a.modelo)) : '';
+  x.tarjeta.element.innerHTML = `<span class="l1"><span class="punto" style="background:${COLOR_ESTADO[ev]}"></span>${esc(a.nombre)}${modelo}</span><span class="l2">${esc(a.trabado ? '¿Trabado? ' + a.ahora : a.ahora)}</span>`;
+  // Burbuja
+  const simb = { pensando: '…', atencion: '!', trabado: '?', esperando: 'z', coordinando: '»' }[ev];
+  x.burbuja.visible = Boolean(simb) && !ausente;
+  x.burbuja.element.style.display = x.burbuja.visible ? '' : 'none';
+  // La animación va en un hijo: el contenedor lo posiciona CSS2DRenderer con transform
+  x.burbuja.element.className = '';
+  x.burbuja.element.innerHTML = simb ? `<span class="burbuja ${ev}">${simb}</span>` : '';
+  pintarPantalla(pu, performance.now(), true);
+}
+
+function pintarPantalla(pu, t, forzar = false) {
+  const x = pu.piezas, a = pu.a, ev = estadoVisual(a);
+  const ausente = ev === 'terminado' || ev === 'cerrado';
+  const activo = ev === 'activo' || ev === 'coordinando';
+  if (!forzar && (!activo || t - x.ultimaPantalla < 300)) return;
+  x.ultimaPantalla = t;
+  const { ctx, tex } = x.pantalla;
+  ctx.fillStyle = ausente ? '#1a1d26' : ev === 'trabado' ? '#3a1416' : ev === 'atencion' ? '#3a2a10' : '#0f2a22';
+  ctx.fillRect(0, 0, 32, 20);
+  if (!ausente) {
+    const colores = ev === 'trabado' ? ['#ef4444'] : ev === 'atencion' ? ['#f59e0b'] : ['#4ade80', '#facc15', '#60a5fa', '#e88ac0'];
+    const desp = activo ? Math.floor(t / 300) : 0;
+    for (let l = 0; l < 6; l++) {
+      const hl = hash(a.id + (l + desp));
+      ctx.fillStyle = colores[(hl >>> 9) % colores.length];
+      ctx.fillRect(2 + (hl % 4), 2 + l * 3, 6 + (hl >>> 4) % 18, 1);
+    }
+  }
+  tex.needsUpdate = true;
+}
+
+// ======================= Datos =======================
+function alRecibir(d) {
+  datos = d;
+  const lista = d.agentes;
+  $('activos').textContent = lista.filter(a => a.estado === 'activo').length;
+  $('atencion').textContent = lista.filter(a => a.estado === 'atencion' || a.trabado).length;
+  $('total').textContent = dinero(d.total || 0);
+  $('vacio').style.display = lista.length ? 'none' : 'grid';
+  document.title = `Colmena · 3D · ${$('activos').textContent} activos`;
+  const salas = agruparPorSala(lista);
+  const nueva = [...salas].map(([n, ags]) => n + ':' + ags.map(a => a.id).join(',')).join('|') + '|' + (innerWidth < 700);
+  if (nueva !== firma) { firma = nueva; limpiarDelegaciones(); reconstruir(); }
+  else for (const a of lista) actualizarPuesto(a);
+  if (seleccionado) pintarDetalle();
+}
+iniciarFuente(alRecibir, estado => {
+  $('conexion').className = 'conexion ' + (estado === 'mal' ? 'mal' : 'ok');
+  $('conexion').textContent = { ok: '● en vivo', mal: '● reconectando…', demo: '● demo' }[estado];
+});
+
+// ======================= Cámara =======================
+function ajustarVista() {
+  const asp = innerWidth / innerHeight;
+  const anchoProy = (limites.w + limites.d) * 0.72 + 4;
+  const altoProy = (limites.w + limites.d) * 0.42 + ALTO_PARED + 6;
+  camara.zoom = Math.max(0.3, Math.min(4, Math.min((FRUSTUM * asp) / anchoProy, (FRUSTUM * 0.8) / altoProy) * 1.02));
+  camara.position.set(60, 60, 60);
+  controles.target.set(0, 0, 0);
+  camara.updateProjectionMatrix();
+  controles.update();
+}
+$('ajustar').onclick = () => { vistaManual = false; ajustarVista(); };
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight); etiquetas.setSize(innerWidth, innerHeight);
+  ajustarFrustum();
+  if (!vistaManual) ajustarVista();
+});
+
+// ======================= Selección y detalle =======================
+const rayo = new THREE.Raycaster(), puntero = new THREE.Vector2();
+let abajo = null;
+renderer.domElement.addEventListener('pointerdown', e => { abajo = { x: e.clientX, y: e.clientY }; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!abajo || Math.hypot(e.clientX - abajo.x, e.clientY - abajo.y) > 5) return;
+  puntero.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  rayo.setFromCamera(puntero, camara);
+  const impacto = rayo.intersectObject(mundo, true)[0];
+  let o = impacto?.object, id = null;
+  while (o && !id) { id = o.userData.id; o = o.parent; }
+  seleccionar(id || null);
+});
+function seleccionar(id) {
+  seleccionado = id;
+  for (const pu of puestos.values()) actualizarPuesto(pu.a);
+  pintarDetalle();
+}
+function pintarDetalle() {
+  const el = $('detalle');
+  const a = datos.agentes.find(x => x.id === seleccionado);
+  if (!a) { el.style.display = 'none'; seleccionado = null; return; }
+  const ev = estadoVisual(a);
+  const pct = Math.min(100, Math.round(a.contexto / 4000));
+  el.style.display = 'block';
+  el.innerHTML = `
+    <h2><span>${esc(a.nombre)}</span><button id="cerrar" aria-label="Cerrar">×</button></h2>
+    <div class="sub">${esc(a.padre ? 'Subagente · ' + a.tipo : 'Agente principal')} · ${esc(modeloCorto(a.modelo) || 'modelo ?')}</div>
+    <dl>
+      <dt>Sala</dt><dd>${esc(a.sala)}</dd>
+      <dt>Tarea</dt><dd>${esc(a.tarea || '—')}</dd>
+      <dt>Ahora</dt><dd><span style="color:${COLOR_ESTADO[ev]}">●</span> ${esc(a.trabado ? '¿Trabado? ' + a.ahora : a.ahora)}</dd>
+      <dt>Contexto</dt><dd>${k(a.contexto)} tokens<div class="barra"><i style="width:${pct}%;background:${a.contexto > 400000 ? 'var(--trabado)' : a.contexto > 150000 ? 'var(--atencion)' : 'var(--activo)'}"></i></div></dd>
+      <dt>Tiempo</dt><dd>${tiempo(a.segundos || 0)}</dd>
+      <dt>Costo</dt><dd>${dinero(a.costo || 0)}</dd>
+    </dl>`;
+  $('cerrar').onclick = () => seleccionar(null);
+}
+
+// ======================= Animación =======================
+let zoomPrevio = 0;
+function cuadro(t) {
+  requestAnimationFrame(cuadro);
+  controles.update();
+  if (Math.abs(camara.zoom - zoomPrevio) > 0.05) {
+    zoomPrevio = camara.zoom;
+    for (const pu of puestos.values()) pu.piezas.tarjeta.element.classList.toggle('lejos', camara.zoom < 1.4);
+  }
+  for (const pu of puestos.values()) {
+    const x = pu.piezas, ev = estadoVisual(pu.a);
+    const tecleando = ev === 'activo' || ev === 'coordinando';
+    const f = t / 110 + x.semilla;
+    x.brazoI.rotation.x = tecleando ? Math.sin(f) * 0.25 : 0;
+    x.brazoD.rotation.x = tecleando ? Math.sin(f + Math.PI) * 0.25 : 0;
+    x.persona.rotation.x = ev === 'esperando' ? -0.12 : 0;                         // se reclina
+    x.cabeza.rotation.y = ev === 'pensando' ? Math.sin(t / 700 + x.semilla) * 0.25 : 0; // mira a los lados
+    x.persona.position.y = ev === 'trabado' ? Math.abs(Math.sin(t / 160)) * 0.05 : 0;
+    pintarPantalla(pu, t);
+  }
+  for (const p of paquetes) {
+    const hijo = puestos.get(p.hijo);
+    const activo = hijo && hijo.a.estado === 'activo';
+    p.cubo.visible = activo; p.linea.visible = activo;
+    if (activo) p.cubo.position.copy(p.curva.getPoint((t / 1600 + p.fase) % 1));
+  }
+  renderer.render(escena, camara);
+  etiquetas.render(escena, camara);
+}
+requestAnimationFrame(cuadro);
+</script>
+</body>
+</html>

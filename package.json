@@ -1,0 +1,11 @@
+{
+  "name": "colmena",
+  "version": "1.0.0",
+  "description": "Panel en vivo de agentes de Claude Code (hooks + SSE, sin dependencias)",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "instalar": "node instalar-hooks.js",
+    "quitar": "node instalar-hooks.js --quitar"
+  }
+}

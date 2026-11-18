@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colmena</title>
+<style>
+  :root {
+    --bg: #0d0f14; --panel: #151821; --linea: #232838; --texto: #e6e8ee; --tenue: #8a90a2;
+    --activo: #4ade80; --espera: #60a5fa; --atencion: #f59e0b; --trabado: #ef4444; --fin: #6b7280;
+    --acento: #facc15;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--texto); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--linea); }
+  h1 { margin: 0; font-size: 18px; letter-spacing: .3px; }
+  h1 small { color: var(--tenue); font-weight: 400; margin-left: 8px; }
+  .resumen { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .chip { background: var(--panel); border: 1px solid var(--linea); border-radius: 8px; padding: 6px 10px; color: var(--tenue); }
+  .chip b { color: var(--texto); font-variant-numeric: tabular-nums; }
+  button { background: var(--panel); color: var(--texto); border: 1px solid var(--linea); border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; }
+  button[aria-pressed="true"] { border-color: var(--acento); color: var(--acento); }
+  main { padding: 16px 20px; }
+  .tabla-wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--linea); border-radius: 12px; }
+  table { width: 100%; border-collapse: collapse; min-width: 860px; }
+  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--tenue); font-weight: 600; padding: 10px 12px; border-bottom: 1px solid var(--linea); }
+  td { padding: 10px 12px; border-bottom: 1px solid var(--linea); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  tr.hijo td:first-child { padding-left: 34px; }
+  tr.hijo .nombre::before { content: "└ "; color: var(--tenue); font-weight: 400; }
+  .nombre { font-weight: 600; }
+  .sub { color: var(--tenue); font-size: 12px; }
+  .sala { display: inline-block; padding: 2px 8px; border-radius: 6px; background: #1f2433; font-size: 12px; }
+  .ahora { display: flex; gap: 8px; align-items: flex-start; }
+  .punto { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; flex: none; }
+  .activo .punto { background: var(--activo); box-shadow: 0 0 8px var(--activo); animation: latir 1.4s infinite; }
+  .esperando .punto { background: var(--espera); }
+  .atencion .punto { background: var(--atencion); box-shadow: 0 0 8px var(--atencion); }
+  .trabado .punto { background: var(--trabado); box-shadow: 0 0 8px var(--trabado); }
+  .terminado .punto, .cerrado .punto { background: var(--fin); }
+  tr.trabado { background: rgba(239, 68, 68, .08); }
+  tr.atencion { background: rgba(245, 158, 11, .07); }
+  @keyframes latir { 50% { opacity: .35; } }
+  .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ctx-alto { color: var(--atencion); font-weight: 600; }
+  .ctx-critico { color: var(--trabado); font-weight: 600; }
+  .vacio { padding: 40px; text-align: center; color: var(--tenue); }
+  .vacio code { background: #1f2433; padding: 2px 6px; border-radius: 4px; }
+  .conexion { font-size: 12px; }
+  .conexion.ok { color: var(--activo); } .conexion.mal { color: var(--trabado); }
+  body.sin-gasto .gasto { display: none; }
+  nav a { text-decoration: none; }
+  nav a.activo-nav { color: var(--acento); border-color: var(--acento); }
+  @media (max-width: 640px) { header, main { padding-left: 16px; padding-right: 16px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🐝 Colmena <small>agentes ahora</small></h1>
+  <nav class="resumen"><a class="chip activo-nav" href="/">Tabla</a><a class="chip" href="/oficina">Oficina 2D</a><a class="chip" href="/oficina3d">Oficina 3D</a></nav>
+  <div class="resumen">
+    <span class="chip">Activos <b id="activos">0</b></span>
+    <span class="chip">Atención <b id="atencion">0</b></span>
+    <span class="chip gasto">Gasto estimado <b id="total">$0.00</b></span>
+    <button id="btn-terminados" aria-pressed="false">Ocultar terminados</button>
+    <button id="btn-gasto" aria-pressed="false">Ocultar gasto</button>
+    <span id="conexion" class="conexion mal">● desconectado</span>
+  </div>
+</header>
+<main>
+  <div class="tabla-wrap">
+    <table>
+      <thead>
+        <tr><th>Agente</th><th>Sala</th><th>Tarea</th><th>Ahora</th><th>Contexto</th><th>Tiempo</th><th class="gasto">Costo</th></tr>
+      </thead>
+      <tbody id="filas"></tbody>
+    </table>
+    <div id="vacio" class="vacio">Esperando agentes… Abre una sesión de Claude Code con los hooks instalados (<code>node instalar-hooks.js</code>).</div>
+  </div>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const k = n => n ? (n >= 1000 ? (n / 1000).toFixed(1) + ' k' : String(n)) : '—';
+  const tiempo = s => { const m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}:${String(s % 60).padStart(2, '0')}`; };
+  const dinero = n => n < 0.01 && n > 0 ? '<$0.01' : '$' + n.toFixed(2);
+  const modeloCorto = m => (m || '').replace('claude-', '').replace(/-(\d+)-(\d+)$/, ' $1.$2').replace(/-(\d+)$/, ' $1');
+
+  let ultimo = null;
+  const pref = (key, def) => { try { return localStorage.getItem(key) ?? def; } catch { return def; } };
+  const guardar = (key, v) => { try { localStorage.setItem(key, v); } catch {} };
+  let ocultarTerminados = pref('ocultarTerminados', 'false') === 'true';
+  let ocultarGasto = pref('ocultarGasto', 'false') === 'true';
+
+  function aplicarBotones() {
+    $('btn-terminados').setAttribute('aria-pressed', ocultarTerminados);
+    $('btn-gasto').setAttribute('aria-pressed', ocultarGasto);
+    document.body.classList.toggle('sin-gasto', ocultarGasto);
+  }
+  $('btn-terminados').onclick = () => { ocultarTerminados = !ocultarTerminados; guardar('ocultarTerminados', ocultarTerminados); aplicarBotones(); pintar(); };
+  $('btn-gasto').onclick = () => { ocultarGasto = !ocultarGasto; guardar('ocultarGasto', ocultarGasto); aplicarBotones(); };
+  aplicarBotones();
+
+  function fila(a, esHijo) {
+    const estado = a.trabado ? 'trabado' : a.estado;
+    let ahora = a.trabado ? `¿Trabado? (${a.ahora})` : a.ahora;
+    if (a.coordinando > 0) ahora = `Coordinando ${a.coordinando} agente${a.coordinando > 1 ? 's' : ''}`;
+    const ctxClase = a.contexto > 400000 ? 'ctx-critico' : a.contexto > 150000 ? 'ctx-alto' : '';
+    return `<tr class="${esHijo ? 'hijo ' : ''}${estado}">
+      <td><div class="nombre">${esc(a.nombre)}</div><div class="sub">${esc(esHijo ? a.tipo : modeloCorto(a.modelo) || 'principal')}</div></td>
+      <td><span class="sala">${esc(a.sala)}</span></td>
+      <td>${esc(a.tarea || (esHijo ? '' : '—'))}</td>
+      <td class="${estado}"><div class="ahora"><span class="punto"></span><span>${esc(ahora)}</span></div></td>
+      <td class="num ${ctxClase}">${k(a.contexto)}</td>
+      <td class="num">${tiempo(a.segundos)}</td>
+      <td class="num gasto">${dinero(a.costo)}</td>
+    </tr>`;
+  }
+
+  function pintar() {
+    if (!ultimo) return;
+    let lista = ultimo.agentes;
+    if (ocultarTerminados) lista = lista.filter(a => !['terminado', 'cerrado'].includes(a.estado));
+    const principales = lista.filter(a => !a.padre || !lista.some(p => p.id === a.padre));
+    let html = '';
+    for (const p of principales) {
+      html += fila(p, false);
+      for (const h of lista.filter(h => h.padre === p.id)) html += fila(h, true);
+    }
+    $('filas').innerHTML = html;
+    $('vacio').style.display = lista.length ? 'none' : 'block';
+    $('activos').textContent = ultimo.agentes.filter(a => a.estado === 'activo').length;
+    $('atencion').textContent = ultimo.agentes.filter(a => a.estado === 'atencion' || a.trabado).length;
+    $('total').textContent = dinero(ultimo.total);
+    document.title = `Colmena · ${$('activos').textContent} activos`;
+  }
+
+  function conectar() {
+    const es = new EventSource('/stream');
+    es.onopen = () => { $('conexion').className = 'conexion ok'; $('conexion').textContent = '● en vivo'; };
+    es.onmessage = ev => { ultimo = JSON.parse(ev.data); pintar(); };
+    es.onerror = () => { $('conexion').className = 'conexion mal'; $('conexion').textContent = '● reconectando…'; };
+  }
+  conectar();
+</script>
+</body>
+</html>
